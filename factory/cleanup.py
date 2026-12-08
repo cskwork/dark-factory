@@ -19,7 +19,7 @@ from .config import load_config
 
 
 def git(path, *args, timeout=60):
-    return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True,
+    return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, encoding="utf-8",
                           stdin=subprocess.DEVNULL, timeout=timeout)
 
 
@@ -37,7 +37,7 @@ def keep_reason(path):
 
 def targets(cfg, result):
     """Yield (path, reason to keep or None) for each cleanup:<path> artifact."""
-    value = json.loads(Path(result).read_text())
+    value = json.loads(Path(result).read_text(encoding="utf-8"))
     if not isinstance(value, dict) or not isinstance(value.get("artifacts"), list):
         raise ValueError("invalid worker result")
     roots = [cfg.resolve(root, cfg.project_root) for root in cfg.get("cleanup", {}).get("roots", [])]

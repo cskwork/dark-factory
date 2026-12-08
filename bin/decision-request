@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 set -eu
-root="$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve().parents[1])' "$0")"
-export PYTHONPATH="$root${PYTHONPATH:+:$PYTHONPATH}"
-exec python3 -m factory.decision_page "$@"
+py=python3
+if ! command -v "$py" >/dev/null 2>&1 || ! "$py" -c 'import sys' >/dev/null 2>&1; then
+  py=python
+fi
+PYTHONPATH="$("$py" -c 'import os,pathlib,sys; print(os.pathsep.join(filter(None, [str(pathlib.Path(sys.argv[1]).resolve().parents[1]), os.environ.get("PYTHONPATH")])))' "$0")"
+export PYTHONPATH
+exec "$py" -m factory.decision_page "$@"

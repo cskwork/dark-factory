@@ -82,7 +82,7 @@ def kit():
 def todo_cli(args, timeout=60):
     """Run the sdlc-kit to-do CLI; list --json is parsed, other commands return stdout."""
     result = subprocess.run(["node", str(kit() / "todo/todo.mjs"), *args], stdin=subprocess.DEVNULL,
-                            capture_output=True, text=True, timeout=timeout)
+                            capture_output=True, text=True, encoding="utf-8", timeout=timeout)
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip()[:300] or f"to-do exit {result.returncode}")
     out = result.stdout.strip()
@@ -245,7 +245,7 @@ def setting_others(current):
 def todo_item(args, timeout=60):
     """Item edits the to-do CLI lacks (retitle), through sdlc-kit core's locked update."""
     result = subprocess.run(["node", str(Path(__file__).with_name("todo_item.mjs")), *args], stdin=subprocess.DEVNULL,
-                            capture_output=True, text=True, timeout=timeout, env={**os.environ, "SDLC_KIT": str(kit())})
+                            capture_output=True, text=True, encoding="utf-8", timeout=timeout, env={**os.environ, "SDLC_KIT": str(kit())})
     if result.returncode:
         raise RuntimeError((result.stderr or result.stdout).strip()[:300] or f"todo_item exit {result.returncode}")
 
@@ -343,7 +343,7 @@ def poll(cfg, *, todo=None, actions=None, wake=None, item_cli=None):
             continue
         reply = replies[-1]
         text = re.sub(r"^reply — ", "", reply.get("what") or "")
-        spec = json.loads((cfg.state_dir / "decisions" / (decision_id + ".request.json")).read_text())
+        spec = json.loads((cfg.state_dir / "decisions" / (decision_id + ".request.json")).read_text(encoding="utf-8"))
         try:
             option = option_for(spec, text)
         except ValueError as error:
@@ -391,7 +391,7 @@ def start_watcher(cfg):
         return False
     pages = cfg.state_dir / "decision-pages"
     pages.mkdir(parents=True, exist_ok=True)
-    with (pages / "todo-watch.log").open("a") as log:
+    with (pages / "todo-watch.log").open("a", encoding="utf-8") as log:
         subprocess.Popen([sys.executable, "-m", "factory.decision_inbox", "--config", str(cfg.path), "watch"],
                          cwd=ROOT, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
     return True
@@ -402,7 +402,7 @@ def watch(cfg, *, sleep=time.sleep, poller=None):
     poller = poller or poll
     pages = cfg.state_dir / "decision-pages"
     pages.mkdir(parents=True, exist_ok=True)
-    with (pages / ".todo-watch.lock").open("a") as handle:
+    with (pages / ".todo-watch.lock").open("a", encoding="utf-8") as handle:
         try:
             acquire(handle, blocking=False)
         except BlockingIOError:

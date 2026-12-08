@@ -15,7 +15,7 @@ from pathlib import Path
 
 def snapshot(path):
     path = Path(path).resolve()
-    value = json.loads(path.read_text())
+    value = json.loads(path.read_text(encoding="utf-8"))
     if (not isinstance(value, dict) or not {'key', 'stage', 'checks'} <= set(value)
             or set(value) - {'key', 'stage', 'checks', 'event'}
             or not all(isinstance(value.get(k), str) and value[k] for k in ('key', 'stage'))
@@ -69,7 +69,7 @@ def evaluate(declaration, value, key=None):
         artifact = (base / event[name]).resolve()
         if artifact not in listed:
             raise ValueError('event artifact not listed')
-        return json.loads(artifact.read_text())
+        return json.loads(artifact.read_text(encoding="utf-8"))
 
     stages = [manifest['stage']]
     if event and event.get('queueArtifact'):
@@ -116,7 +116,7 @@ def evaluate(declaration, value, key=None):
             reason = 'artifact-not-listed'
         else:
             try:
-                saved = json.loads(artifact.read_text())
+                saved = json.loads(artifact.read_text(encoding="utf-8"))
                 if field(saved, row['resultField']) != 'PASS':
                     reason = 'verifier-not-pass'
                 elif any(type(field(saved, name)) is not type(expected) or field(saved, name) != expected

@@ -29,7 +29,7 @@ DEFAULT_LAUNCHER = ["paseo", "run", "--provider", "{provider}", "--model", "{mod
 def liveness_enabled(cfg):
     switch = cfg.state_dir / "liveness"
     return bool(cfg.get("liveness", {}).get("enabled", False)) and not (
-        switch.exists() and switch.read_text().strip() == "off")
+        switch.exists() and switch.read_text(encoding="utf-8").strip() == "off")
 
 
 def valid_token(token):
@@ -264,7 +264,7 @@ def _liveness_alert(cfg, data, now):
 def _busy(cfg, current, now):
     if not current:
         epoch = cfg.state_dir / "running"
-        return epoch.exists() and now - float(epoch.read_text()) < cfg.get("lock_stale_seconds", 10800)
+        return epoch.exists() and now - float(epoch.read_text(encoding="utf-8")) < cfg.get("lock_stale_seconds", 10800)
     if not liveness_enabled(cfg):
         return now - current["started_at"] < cfg.get("lock_stale_seconds", 10800)
     if not valid_token(current.get("token")):
@@ -324,7 +324,7 @@ def recover_run(cfg, token, current_token):
         for row in rows:
             if not valid_token(row["id"]):
                 raise ValueError("invalid agent id")
-            (path / (row["id"] + ".recovered.txt")).write_text(_adapter(cfg, "logs", token=token, id=row["id"]))
+            (path / (row["id"] + ".recovered.txt")).write_text(_adapter(cfg, "logs", token=token, id=row["id"]), encoding="utf-8")
         return {"token": token, "running": has_running(rows), "agents": rows, "reconciled": False}
 
 
@@ -394,12 +394,12 @@ def _guard(cfg, manual=False, release=False, token=None, force=False, force_refr
         recovered = reconcile_reasons(cfg)
         last = read_object(cfg.state_dir / "last-wake.json")
         pending = cfg.state_dir / "pending-focus.jsonl"
-        has_pending_focus = pending.exists() and bool(pending.read_text().strip())
+        has_pending_focus = pending.exists() and bool(pending.read_text(encoding="utf-8").strip())
         if not manual and not force_refresh and not recovered and not has_pending_focus and last and now - last["at"] < cfg.get("duplicate_window_seconds", 1500):
             write_json(cfg.state_dir / "guard-last.json", {"at": now, "reasons": ["duplicate-window"], "queue": {}})
             return "factory-guard: skipping duplicate (window)", None
         today = cfg.state_dir / "done-today"
-        mode = "tick" if today.exists() and today.read_text().strip() == date.today().isoformat() else "morning"
+        mode = "tick" if today.exists() and today.read_text(encoding="utf-8").strip() == date.today().isoformat() else "morning"
         decision = {"at": now, "reasons": ["manual" if manual else "morning"] + recovered, "queue": {}}
         if not manual and mode == "tick":
             result, code = decide(cfg, force_refresh=force_refresh)
@@ -432,7 +432,7 @@ def _guard(cfg, manual=False, release=False, token=None, force=False, force_refr
                "trigger": "manual" if manual else "tick", "liveness": "on" if liveness_enabled(cfg) else "off"}
         try:
             write_json(running, run)
-            (cfg.state_dir / "running").write_text(str(now) + "\n")
+            (cfg.state_dir / "running").write_text(str(now) + "\n", encoding="utf-8")
             run_path(cfg, run["token"]).mkdir(parents=True, exist_ok=True)
             if not manual:
                 write_json(cfg.state_dir / "last-wake.json", {"at": now, "token": run["token"]})
@@ -621,7 +621,7 @@ def wake(cfg, manual=False, key=None, dry_run=False, force_refresh=False):
         # The launcher must return a detached run identifier, not wait for the model.
         response = subprocess.run(command, cwd=cfg.project_root, stdin=subprocess.DEVNULL,
                                   **({"env": {**os.environ, **launch_env}} if launch_env else {}),
-                                  capture_output=True, text=True, timeout=cfg.get("launch_timeout_seconds", 60))
+                                  capture_output=True, text=True, encoding="utf-8", timeout=cfg.get("launch_timeout_seconds", 60))
         if response.returncode or not response.stdout.strip():
             raise ValueError("launch failed")
         try:
@@ -740,7 +740,7 @@ def worker(cfg, role, title, brief, timeout="90m", token=None, key=None, unit="u
     declaration = snapshot(requirements) if requirements else None
     if declaration and key is not None and declaration['manifest']['key'] != key:
         raise ValueError("requirements key mismatch")
-    text = Path(brief).read_text()
+    text = Path(brief).read_text(encoding="utf-8")
     attempt_id = uuid.uuid4().hex
     command = launcher(cfg, role, token=token, key=key, attempt=attempt_id)
     target = paseo_target(command, attempt=attempt_id)
@@ -810,7 +810,7 @@ def worker(cfg, role, title, brief, timeout="90m", token=None, key=None, unit="u
     try:
         try:
             response = subprocess.run(command, cwd=cfg.project_root, stdin=subprocess.DEVNULL, env=env,
-                                      capture_output=True, text=True, timeout=worker_timeout)
+                                      capture_output=True, text=True, encoding="utf-8", timeout=worker_timeout)
             stdout, stderr, code = response.stdout, response.stderr, response.returncode
             process_code = response.returncode
             if code:
@@ -821,8 +821,8 @@ def worker(cfg, role, title, brief, timeout="90m", token=None, key=None, unit="u
             code, process_error = 2, "worker-command-unavailable"
         stdout = stdout.decode(errors="replace") if isinstance(stdout, bytes) else stdout
         stderr = stderr.decode(errors="replace") if isinstance(stderr, bytes) else stderr
-        (attempt / "stdout.txt").write_text(stdout)
-        (attempt / "stderr.txt").write_text(stderr)
+        (attempt / "stdout.txt").write_text(stdout, encoding="utf-8")
+        (attempt / "stderr.txt").write_text(stderr, encoding="utf-8")
         if token:
             safe_unit = re.sub(r"[^A-Za-z0-9_.-]+", "-", unit).strip(".-")[:120] or "unit"
             path = run_path(cfg, token)
@@ -830,7 +830,7 @@ def worker(cfg, role, title, brief, timeout="90m", token=None, key=None, unit="u
             for name, raw in ((f"{key or 'no-key'}-{safe_unit}.json", stdout),
                               (f"{key or 'no-key'}-{safe_unit}.stderr.txt", stderr)):
                 try:
-                    with (path / name).open("x") as stream:
+                    with (path / name).open("x", encoding="utf-8") as stream:
                         stream.write(raw)
                 except FileExistsError:
                     pass
@@ -838,7 +838,7 @@ def worker(cfg, role, title, brief, timeout="90m", token=None, key=None, unit="u
             print(stderr, end="", file=sys.stderr)
         try:
             if checkpoint.is_file() and checkpoint.stat().st_mtime >= started:
-                saved = valid_result(checkpoint.read_text())
+                saved = valid_result(checkpoint.read_text(encoding="utf-8"))
                 write_json(attempt / "checkpoint-validated.json", saved)
         except (OSError, ValueError, TypeError, KeyError):
             saved = None

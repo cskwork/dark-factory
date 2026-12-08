@@ -79,7 +79,7 @@ def pending_focus(cfg, blocked):
     """Keep blocked requests for reporting; unscoped manual requests still wake."""
     path = cfg.state_dir / "pending-focus.jsonl"
     runnable, blocked_pending = False, set()
-    for line in path.read_text().splitlines() if path.exists() else []:
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
         if not line.strip():
             continue
         row = json.loads(line)

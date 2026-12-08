@@ -24,7 +24,12 @@ class ConfigTests(Fixture):
     def test_root_state_directories_and_aliases_rejected(self):
         root = self.root.parents[-1]
         root_link = self.root / "root-link"
-        root_link.symlink_to(root, target_is_directory=True)
+        try:
+            root_link.symlink_to(root, target_is_directory=True)
+        except OSError as error:
+            if getattr(error, "winerror", None) == 1314 or isinstance(error, PermissionError):
+                self.skipTest("symlinks require elevated privileges on Windows")
+            raise
         relative_root = "../" * len(self.root.parts)
         for value in (str(root), "//", str(root) + "./", relative_root, str(root_link)):
             with self.subTest(value=value), self.assertRaisesRegex(StateDirectoryError, "state_dir.*root"):
@@ -39,7 +44,12 @@ class ConfigTests(Fixture):
 
     def test_cli_rejects_invalid_state_directories_without_side_effects(self):
         root_link = self.root / "root-link"
-        root_link.symlink_to(self.root.parents[-1], target_is_directory=True)
+        try:
+            root_link.symlink_to(self.root.parents[-1], target_is_directory=True)
+        except OSError as error:
+            if getattr(error, "winerror", None) == 1314 or isinstance(error, PermissionError):
+                self.skipTest("symlinks require elevated privileges on Windows")
+            raise
         for value in ("", " \t", "/", str(root_link)):
             with self.subTest(value=value):
                 self.data["state_dir"] = value

@@ -258,7 +258,7 @@ def _running(cfg, current, now):
     else:
         started = None
         with suppress(OSError, ValueError):
-            started = _timestamp((cfg.state_dir / "running").read_text())
+            started = _timestamp((cfg.state_dir / "running").read_text(encoding="utf-8"))
     if started is None:
         return False
     if valid_token(current.get("token")):
@@ -511,7 +511,7 @@ def publish(cfg, out, *, guard_failed=False):
     # file sits in the state directory: Windows cannot lock a directory handle.
     # The state writer uses a 0600 temporary file and atomic replace.
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
-    with (cfg.state_dir / ".board-feed.lock").open("a") as lock:
+    with (cfg.state_dir / ".board-feed.lock").open("a", encoding="utf-8") as lock:
         acquire(lock)
         write_json(out, snapshot(cfg, guard_failed=guard_failed))
 
