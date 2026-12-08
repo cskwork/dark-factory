@@ -26,13 +26,16 @@ def item_digest(item):
 
 
 def _retry_permission(action, *, timeout=2.0, initial_delay=0.005, max_delay=0.05):
-    deadline = time.monotonic() + timeout
+    deadline = None
     delay = initial_delay
     while True:
         try:
             return action()
         except PermissionError:
-            remaining = deadline - time.monotonic()
+            now = time.monotonic()
+            if deadline is None:
+                deadline = now + timeout
+            remaining = deadline - now
             if remaining <= 0:
                 raise
             time.sleep(min(delay, remaining))

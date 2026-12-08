@@ -38,7 +38,7 @@ class CommentCheck(unittest.TestCase):
 
     def write(self, name, value):
         path = self.root / name
-        path.write_text(value if isinstance(value, str) else json.dumps(value))
+        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
         return str(path)
 
     def rules(self, report):

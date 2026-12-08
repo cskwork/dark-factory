@@ -1,6 +1,7 @@
 """Lesson recurrence uses existing decision requests and human answer audit rows."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 import contextlib
 import importlib
 import io
@@ -181,7 +182,7 @@ for _ in range(4):
             self.lessons.open_request(self.cfg, path)
         args = run.call_args.args[0]
         self.assertEqual(args[1:], ["--config", str(self.config), "choice", "PROJ-123", "--spec", str(path), "--open"])
-        self.assertTrue(args[0].endswith("/bin/decision-request"))
+        self.assertEqual(Path(args[0]).parts[-2:], ("bin", "decision-request"))
         self.assertTrue(run.call_args.kwargs["check"])
 
     def test_cli_escalation_uses_same_writer(self):

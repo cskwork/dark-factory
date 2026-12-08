@@ -31,7 +31,15 @@ class DecisionTests(unittest.TestCase):
         for server in self.servers:
             server.shutdown()
             server.server_close()
-        self.tmp.cleanup()
+        deadline = time.monotonic() + 2.0
+        while True:
+            try:
+                self.tmp.cleanup()
+                return
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
 
     def spec(self, kind="approval"):
         spec = {"kind": kind, "key": "TASK-1", "title": "Review <change>", "summary": "Prepared change"}

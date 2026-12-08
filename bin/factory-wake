@@ -6,4 +6,5 @@ if ! command -v "$py" >/dev/null 2>&1 || ! "$py" -c 'import sys' >/dev/null 2>&1
 fi
 PYTHONPATH="$("$py" -c 'import os,pathlib,sys; print(os.pathsep.join(filter(None, [str(pathlib.Path(sys.argv[1]).resolve().parents[1]), os.environ.get("PYTHONPATH")])))' "$0")"
 export PYTHONPATH
+export PYTHONIOENCODING=utf-8
 exec "$py" -m factory.runtime wake "$@"

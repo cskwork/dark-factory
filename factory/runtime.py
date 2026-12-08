@@ -164,11 +164,12 @@ def _gzip_file(path):
         raise FileExistsError(str(target))
     scratch = path.with_name("." + path.name + ".gz.tmp")
     try:
-        with path.open("rb") as source, gzip.open(scratch, "wb") as out:
-            while chunk := source.read(1024 * 1024):
-                out.write(chunk)
-        with scratch.open("rb") as written:
-            os.fsync(written.fileno())
+        with path.open("rb") as source, scratch.open("wb") as raw:
+            with gzip.GzipFile(filename=path.name, mode="wb", fileobj=raw) as out:
+                while chunk := source.read(1024 * 1024):
+                    out.write(chunk)
+            raw.flush()
+            os.fsync(raw.fileno())
         os.replace(scratch, target)
     finally:
         scratch.unlink(missing_ok=True)
