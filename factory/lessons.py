@@ -53,15 +53,15 @@ def _time(value):
 
 
 def _rows(path):
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()] if path.exists() else []
 
 
 def open_request(cfg, path):
     """Use the existing CLI so surface selection and answer authority remain shared."""
-    spec = json.loads(path.read_text())
+    spec = json.loads(path.read_text(encoding="utf-8"))
     subprocess.run([str(Path(__file__).resolve().parents[1] / "bin/decision-request"),
                     "--config", str(cfg.path), "choice", spec["key"], "--spec", str(path), "--open"],
-                   cwd=cfg.project_root, capture_output=True, text=True, check=True, timeout=120)
+                   cwd=cfg.project_root, capture_output=True, text=True, encoding="utf-8", check=True, timeout=120)
 
 
 def _decision_status(cfg, sig, now, cooldown):

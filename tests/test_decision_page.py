@@ -31,7 +31,15 @@ class DecisionTests(unittest.TestCase):
         for server in self.servers:
             server.shutdown()
             server.server_close()
-        self.tmp.cleanup()
+        deadline = time.monotonic() + 2.0
+        while True:
+            try:
+                self.tmp.cleanup()
+                return
+            except PermissionError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
 
     def spec(self, kind="approval"):
         spec = {"kind": kind, "key": "TASK-1", "title": "Review <change>", "summary": "Prepared change"}
@@ -242,10 +250,11 @@ class DecisionTests(unittest.TestCase):
                 break
             time.sleep(.05)
         self.assertTrue(stopped, "detached server did not stop after decision")
-        for path in (self.cfg.state_dir, self.cfg.state_dir / "decisions", self.cfg.state_dir / "decision-pages"):
-            self.assertEqual(path.stat().st_mode & 0o777, 0o700)
-        for path in (self.cfg.state_dir / "decisions").glob("*.claimed"):
-            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        if sys.platform != "win32":
+            for path in (self.cfg.state_dir, self.cfg.state_dir / "decisions", self.cfg.state_dir / "decision-pages"):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o700)
+            for path in (self.cfg.state_dir / "decisions").glob("*.claimed"):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
 
     def test_internal_serve_cli_has_bounded_timeout(self):
         self.cfg.path.write_text(f"project_root = {json.dumps(str(self.root))}\nstate_dir = 'state'\n")

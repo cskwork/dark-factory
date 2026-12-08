@@ -53,7 +53,7 @@ def launch(cfg, brief):
     command = (launcher(cfg, role, label="dreamer") + cfg.env_flags(env)
                + ["--no-wait", "--title", "Factory dreamer", "-q", brief])
     response = subprocess.run(command, cwd=cfg.project_root, stdin=subprocess.DEVNULL,
-                              env={**os.environ, **env}, capture_output=True, text=True,
+                              env={**os.environ, **env}, capture_output=True, text=True, encoding="utf-8",
                               timeout=cfg.get("launch_timeout_seconds", 60))
     if response.returncode or not response.stdout.strip():
         raise ValueError("launch failed")

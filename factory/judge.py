@@ -100,7 +100,7 @@ def mode(cfg):
     if forced is not None:
         return forced if forced in MODES else "off"
     try:
-        value = (cfg.state_dir / "judge").read_text().strip()
+        value = (cfg.state_dir / "judge").read_text(encoding="utf-8").strip()
     except FileNotFoundError:
         return settings(cfg).get("mode", "off")
     return value if value in MODES else "off"
@@ -134,7 +134,7 @@ def ask(cfg, data, *, runner=subprocess.run):
             if launch_env:
                 extra["env"] = {**os.environ, **launch_env}
         proc = runner(command, input=rules + json.dumps(data, ensure_ascii=False), capture_output=True,
-                      text=True, timeout=settings(cfg).get("timeout_seconds", 900), cwd=cfg.project_root, **extra)
+                      text=True, encoding="utf-8", timeout=settings(cfg).get("timeout_seconds", 900), cwd=cfg.project_root, **extra)
         out = json.loads(proc.stdout)
         if isinstance(out, dict):
             usage = judge_usage(out)
@@ -164,7 +164,7 @@ def history(cfg, key):
     """The last ten recorded decisions on this key, with the request's title and recommendation."""
     rows = []
     path = cfg.state_dir / "decisions.jsonl"
-    for line in path.read_text().splitlines() if path.exists() else []:
+    for line in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
         try:
             row = json.loads(line)
         except ValueError:
@@ -173,7 +173,7 @@ def history(cfg, key):
             continue
         request = cfg.state_dir / "decisions" / (str(row.get("decision_id")) + ".request.json")
         try:
-            spec = json.loads(request.read_text()) if request.exists() else {}
+            spec = json.loads(request.read_text(encoding="utf-8")) if request.exists() else {}
         except ValueError:
             spec = {}
         rows.append({"at": row.get("at"), "kind": row.get("kind"), "title": spec.get("title"),
@@ -230,7 +230,7 @@ def launch_choice(cfg, spec, *, open_browser=False, timeout=28800):
                str(cfg.state_dir / "decisions" / (spec["decision_id"] + ".request.json")), "--timeout", str(timeout)]
     if open_browser:
         command.append("--open")
-    with (pages / (spec["decision_id"] + ".judge.log")).open("a") as output:
+    with (pages / (spec["decision_id"] + ".judge.log")).open("a", encoding="utf-8") as output:
         subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output, stderr=output,
                          start_new_session=True)
 
@@ -273,7 +273,7 @@ def _run(cfg, template, *, stdin=None, **values):
     timeout = cfg.get("command_timeout_seconds", 300)
     return subprocess.run(cfg.command(template, **values), cwd=cfg.project_root, input=stdin,
                           stdin=None if stdin is not None else subprocess.DEVNULL,
-                          capture_output=True, text=True, timeout=timeout)
+                          capture_output=True, text=True, encoding="utf-8", timeout=timeout)
 
 
 def tracker_facts(cfg, key):
@@ -442,7 +442,7 @@ def risk_candidates(cfg, queue, blocked):
 
 
 def launch_risk(cfg):
-    with (cfg.state_dir / "judge-risk.log").open("a") as output:
+    with (cfg.state_dir / "judge-risk.log").open("a", encoding="utf-8") as output:
         subprocess.Popen([sys.executable, "-m", "factory.judge", "--config", str(cfg.path), "risk"], cwd=ROOT,
                          stdin=subprocess.DEVNULL, stdout=output, stderr=output, start_new_session=True)
 
@@ -452,7 +452,7 @@ def risk(cfg, *, model=None, blocked=(), limit=2):
     current = mode(cfg)
     if current == "off":
         return 0
-    with (cfg.state_dir / ".judge.lock").open("a") as lock:
+    with (cfg.state_dir / ".judge.lock").open("a", encoding="utf-8") as lock:
         try:
             acquire(lock, blocking=False)
         except BlockingIOError:
@@ -523,7 +523,7 @@ def main(argv=None):
     else:
         if not args.target:
             parser.error("choice needs the request JSON path")
-        spec = json.loads(Path(args.target).read_text())
+        spec = json.loads(Path(args.target).read_text(encoding="utf-8"))
         return choice_detached(cfg, spec, open_browser=args.open, timeout=args.timeout)
     return 0
 

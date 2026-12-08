@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 
 from .locking import acquire, release
 
@@ -24,9 +25,26 @@ def item_digest(item):
                                      separators=(",", ":")).encode()).hexdigest()
 
 
+def _retry_permission(action, *, timeout=2.0, initial_delay=0.005, max_delay=0.05):
+    deadline = None
+    delay = initial_delay
+    while True:
+        try:
+            return action()
+        except PermissionError:
+            now = time.monotonic()
+            if deadline is None:
+                deadline = now + timeout
+            remaining = deadline - now
+            if remaining <= 0:
+                raise
+            time.sleep(min(delay, remaining))
+            delay = min(delay * 2, max_delay)
+
+
 def read_object(path):
     path = Path(path)
-    value = json.loads(path.read_text()) if path.exists() else {}
+    value = json.loads(_retry_permission(lambda: path.read_text(encoding="utf-8"))) if path.exists() else {}
     if not isinstance(value, dict):
         raise ValueError("expected object")
     return value
@@ -47,7 +65,8 @@ def write_text(path, text):
             stream.write(text)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(scratch, path)
+        _retry_permission(lambda: os.replace(scratch, path))
+        scratch = None
     finally:
         if scratch is not None:
             scratch.unlink(missing_ok=True)
@@ -57,7 +76,7 @@ def write_text(path, text):
 def locked(path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as stream:
+    with path.open("a", encoding="utf-8") as stream:
         acquire(stream)
         try:
             yield
@@ -225,6 +244,9 @@ HUMAN_ACTION = ("action", "runSheet")
 
 def patch(directory, filename, path, values, delete=()):
     """Merge named fields without replacing sibling items or nested objects."""
+    if (not isinstance(filename, str) or not filename or filename in (".", "..")
+            or "/" in filename or "\\" in filename or Path(filename).name != filename):
+        raise ValueError("state filename must be a bare file name")
     if (not isinstance(path, list) or not all(isinstance(key, str) for key in path)
             or not isinstance(values, dict) or not isinstance(delete, (list, tuple))
             or not all(isinstance(key, str) for key in delete)):
@@ -281,7 +303,7 @@ def consume_pending(directory, lines):
 def append_json(path, value):
     path = Path(path)
     with locked(path.with_suffix(path.suffix + ".lock")):
-        with path.open("a") as stream:
+        with path.open("a", encoding="utf-8") as stream:
             stream.write(json.dumps(value, ensure_ascii=False) + "\n")
             stream.flush()
             os.fsync(stream.fileno())

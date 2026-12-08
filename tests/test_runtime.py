@@ -73,9 +73,9 @@ class GuardTests(Fixture):
 
     def test_concurrent_manual_processes_only_one_acquires(self):
         self.save_config()
-        from support import ROOT
-        commands = [subprocess.Popen([str(ROOT / "bin/factory-guard"), "--config", str(self.config), "--manual"],
-                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(4)]
+        from support import bin_command
+        commands = [subprocess.Popen(bin_command("factory-guard", "--config", str(self.config), "--manual"),
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8") for _ in range(4)]
         outputs = [p.communicate(timeout=15)[0] for p in commands]
         self.assertEqual(sum("mode=" in text for text in outputs), 1)
 

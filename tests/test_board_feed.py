@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import sys
 import time
 from unittest.mock import patch
 
@@ -225,7 +226,8 @@ class BoardFeedTest(Fixture):
             board_feed.publish(self.cfg, self.out)
         previous = self.out.read_bytes()
         self.assertEqual(json.loads(previous)["version"], 1)
-        self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(self.out.stat().st_mode), 0o600)
         with patch("factory.state.os.replace", side_effect=OSError("sensitive path")), self.assertRaises(OSError):
             board_feed.publish(self.cfg, self.out)
         self.assertEqual(self.out.read_bytes(), previous)

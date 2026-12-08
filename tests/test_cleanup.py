@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+from pathlib import Path
 import os
 import subprocess
 from unittest.mock import patch
@@ -69,7 +70,7 @@ class CleanupTests(Fixture):
         self.assertEqual(out["mode"], "dry-run")
         self.assertEqual(out["removable"], [str(merged), str(other)])
         self.assertEqual((out["removed"], out["branchesDeleted"]), ([], []))
-        self.assertEqual({row["path"].rsplit("/", 1)[-1]: row["reason"] for row in out["kept"]}, reasons)
+        self.assertEqual({Path(row["path"]).name: row["reason"] for row in out["kept"]}, reasons)
         self.assertTrue(merged.exists())
 
         code, out = self.run_cleanup("--execute", "--result", str(result))

@@ -48,7 +48,7 @@ def duration(value):
 def enabled(cfg):
     switch = cfg.state_dir / "drain"
     return cfg.get("drain", {}).get("enabled", False) is True and (
-        not switch.exists() or switch.read_text().strip() != "0")
+        not switch.exists() or switch.read_text(encoding="utf-8").strip() != "0")
 
 
 def run_filename(token, filename):
@@ -121,7 +121,7 @@ def pending_keys(directory):
     if not path.exists():
         return []
     keys = []
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
@@ -419,7 +419,7 @@ def main(argv=None):
         elif args.command == "summary-init":
             result = summary_init(cfg, token, args.runnable, args.lane_eligible, now)
         elif args.command == "summary-record":
-            observations = json.loads(args.observations.read_text()) if args.observations else None
+            observations = json.loads(args.observations.read_text(encoding="utf-8")) if args.observations else None
             if args.invocation:
                 if any(v is not None for v in (args.key, args.unit, args.started_at, args.ended_at, args.workers, args.stage)):
                     raise ValueError("invocation supplies identity and timing")
@@ -453,7 +453,7 @@ def main(argv=None):
                 from .state import write_json
                 declaration = snapshot(args.requirements)
                 try:
-                    checked = validate_worker(json.loads(args.result.read_text()))
+                    checked = validate_worker(json.loads(args.result.read_text(encoding="utf-8")))
                 except (OSError, ValueError, TypeError, KeyError):
                     checked = {}
                 gate = evaluate(declaration, checked, args.key)

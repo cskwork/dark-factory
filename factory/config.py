@@ -46,7 +46,7 @@ DEFAULT_LESSON_CLASSES = ["brief", "requirements", "scope", "verification", "dep
 def switched_off(path):
     """A switch file whose first word is `off`. A missing file is on; an unreadable one is on."""
     try:
-        words = Path(path).read_text().split()
+        words = Path(path).read_text(encoding="utf-8").split()
     except OSError:
         return False
     return bool(words) and words[0].lower() == "off"
@@ -254,7 +254,7 @@ class Config:
         # A caller may shorten a single command; it can never exceed the configured cap.
         limit = self.get("command_timeout_seconds", 300)
         return subprocess.run(self.command(template, **values), cwd=self.project_root,
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
                               timeout=limit if timeout is None else min(timeout, limit))
 
 

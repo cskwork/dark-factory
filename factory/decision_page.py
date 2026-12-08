@@ -51,7 +51,7 @@ def _error(error):
 @contextmanager
 def _lock(path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as handle:
+    with path.open("a", encoding="utf-8") as handle:
         acquire(handle)
         try:
             yield
@@ -133,7 +133,7 @@ def _approve(cfg, spec, note):
         raise DecisionRefused("approval on_approve command is not configured")
     with _lock(cfg.state_dir / ".state.lock"):
         path = cfg.state_dir / "approvals.json"
-        approvals = json.loads(path.read_text()) if path.exists() else {}
+        approvals = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         existing = approvals.get(spec["key"])
         if existing and existing.get("approved") and not existing.get("used_at"):
             raise DecisionRefused("an unused approval already exists for this key")
@@ -149,14 +149,14 @@ def _approve(cfg, spec, note):
             raise DecisionRefused(f"approval command exited {result.returncode}")
     except Exception:
         with _lock(cfg.state_dir / ".state.lock"):
-            approvals = json.loads(path.read_text())
+            approvals = json.loads(path.read_text(encoding="utf-8"))
             approval = approvals.get(spec["key"], {})
             if approval.get("decision_id") == spec["decision_id"]:
                 approval.update(approved=False, action_status="failed")
                 _write(path, approvals)
         raise
     with _lock(cfg.state_dir / ".state.lock"):
-        approvals = json.loads(path.read_text())
+        approvals = json.loads(path.read_text(encoding="utf-8"))
         approval = approvals.get(spec["key"], {})
         if approval.get("decision_id") != spec["decision_id"]:
             raise DecisionRefused("approval changed while the command was running")
@@ -185,7 +185,7 @@ def _wake_command(cfg, key):
 def _deliver_wake(cfg, key, wake):
     result = wake(key) if wake else subprocess.run(
         _wake_command(cfg, key), cwd=cfg.project_root, check=True,
-        capture_output=True, text=True, timeout=30)
+        capture_output=True, text=True, encoding="utf-8", timeout=30)
     if result is not None and hasattr(result, "returncode"):
         output = ((getattr(result, "stdout", "") or "") +
                   (getattr(result, "stderr", "") or "")).lower()
@@ -200,7 +200,7 @@ def retry_pending_wakes(cfg, wake=None):
         with _lock(path.with_suffix(".lock")):
             if not path.exists():
                 continue
-            item = json.loads(path.read_text())
+            item = json.loads(path.read_text(encoding="utf-8"))
             if item.get("wake_delivered_at"):
                 continue
             try:
@@ -225,7 +225,7 @@ def decide(cfg, spec, option, *, actions=None, wake=None, by="button", note=None
     base = {"decision_id": spec["decision_id"], "key": spec["key"], "kind": spec["kind"]}
     claim = cfg.state_dir / "decisions" / (spec["decision_id"] + ".claimed")
     try:
-        with os.fdopen(os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
+        with os.fdopen(os.open(claim, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as handle:
             handle.write(_stamp() + "\n")
             handle.flush()
             os.fsync(handle.fileno())
@@ -381,7 +381,7 @@ def open_page(cfg, spec, *, open_browser=False, timeout=28800, url_file=None):
     url_file = url_file or pages / (spec["decision_id"] + ".url")
     url_file.parent.mkdir(parents=True, exist_ok=True)
     # Remove stale readiness before launching this request's fresh server.
-    with url_file.open("w") as handle:
+    with url_file.open("w", encoding="utf-8") as handle:
         os.chmod(url_file, 0o600)
     log_file = pages / (spec["decision_id"] + ".log")
     command = [sys.executable, "-m", "factory.decision_page", "--config", str(cfg.path),
@@ -390,14 +390,14 @@ def open_page(cfg, spec, *, open_browser=False, timeout=28800, url_file=None):
                "--url-file", str(url_file), "--timeout", str(timeout)]
     if open_browser:
         command.append("--open")
-    with log_file.open("w") as output:
+    with log_file.open("w", encoding="utf-8") as output:
         os.chmod(log_file, 0o600)
         child = subprocess.Popen(command, cwd=Path(__file__).resolve().parents[1],
                                  stdin=subprocess.DEVNULL, stdout=output, stderr=output,
                                  start_new_session=True)
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        text = url_file.read_text().strip()
+        text = url_file.read_text(encoding="utf-8").strip()
         if text.startswith("http://127.0.0.1:") and "?t=" in text:
             return text
         if child.poll() is not None:
@@ -435,7 +435,7 @@ def main(argv=None):
         parser.error(str(error))
     if args.timeout <= 0:
         parser.error("timeout must be positive")
-    spec = json.loads(Path(args.spec).read_text()) if args.spec else {}
+    spec = json.loads(Path(args.spec).read_text(encoding="utf-8")) if args.spec else {}
     spec.update(kind=args.kind, key=args.key)
     for name in ("title", "summary", "file", "expect_host", "guard_sql", "guard_expect", "question"):
         if getattr(args, name) is not None:
@@ -479,14 +479,14 @@ def main(argv=None):
                         url_file=Path(args.url_file).resolve() if args.url_file else None), flush=True)
         return 0
     if args.request:
-        spec = json.loads(Path(args.request).read_text())
+        spec = json.loads(Path(args.request).read_text(encoding="utf-8"))
     server, token, state = make_server(cfg, spec)
     server.shutdown_after_decision = True
     url = f"http://127.0.0.1:{server.server_address[1]}/?t={token}"
     if args.url_file:
         target = Path(args.url_file)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(url + "\n")
+        target.write_text(url + "\n", encoding="utf-8")
         target.chmod(0o600)
     print(url, flush=True)
     if args.open:

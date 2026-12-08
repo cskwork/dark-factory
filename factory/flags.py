@@ -101,7 +101,7 @@ def _row(name, path, default, current, kind, purpose):
 
 def _file_value(path, default, choices, *, first_word=False):
     try:
-        raw = path.read_text().strip()
+        raw = path.read_text(encoding="utf-8").strip()
     except FileNotFoundError:
         return default
     except (OSError, ValueError) as error:

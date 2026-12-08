@@ -67,7 +67,7 @@ def triage(cfg, events, classifier=None):
         if classifier is None:
             def classifier(rows):
                 response = subprocess.run(cfg.command(command), input=json.dumps({"events": rows}),
-                                          capture_output=True, text=True, cwd=cfg.project_root,
+                                          capture_output=True, text=True, encoding="utf-8", cwd=cfg.project_root,
                                           timeout=settings.get("timeout_seconds", 45))
                 if response.returncode:
                     raise ValueError("classifier failed")
