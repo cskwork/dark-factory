@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-12-14
+
+- Add cross-platform Herdr (`hc`) agent launcher (`factory/herdr_agent.py` and `bin/factory-agent`) supporting macOS, Linux, and Windows (using `GetProcessTimes` / `taskkill` and NTFS-safe atomic JSON writes) without requiring Paseo.
+- Track runner and child PID liveness, Claude `stream-json` `pendingTasks`, `LastUsage` token/cost reporting, and atomic launch/cancel claim races.
+- Document Herdr launcher wiring in `factory.example.toml` and `README.md`.
+
 ## 0.13.0 - 2026-11-24
 
 - Record completed Paseo agent usage and Claude judge usage, and show today's measured inference usage on the board.

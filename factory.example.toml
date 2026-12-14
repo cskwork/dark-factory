@@ -98,6 +98,13 @@ attempt_label_args = ["--label", "attempt={attempt}"]
 env_args = ["--env", "{name}={value}"]
 parent_env_keys = ["PASEO_AGENT_ID", "PASEO_WORKSPACE_ID"]
 command = ["paseo", "run", "--provider", "{provider}", "--model", "{model}", "--thinking", "{thinking}", "--mode", "{mode}", "--cwd", "{cwd}", "--label", "factory=example", "--label", "role={role}"]
+# Cross-platform Herdr (hc) alternative — works on macOS, Linux, and Windows without Paseo:
+# list_cmd = ["python3", "-m", "factory.herdr_agent", "agent", "ls", "--json", "-a", "--label", "factory=example"]
+# inspect_cmd = ["python3", "-m", "factory.herdr_agent", "agent", "inspect", "{id}", "--json"]
+# archive_cmd = ["python3", "-m", "factory.herdr_agent", "agent", "archive", "{id}"]
+# cancel_cmd = ["python3", "-m", "factory.herdr_agent", "stop", "{id}", "--json"]
+# logs_cmd = ["python3", "-m", "factory.herdr_agent", "agent", "logs", "{id}"]
+# command = ["python3", "-m", "factory.herdr_agent", "run", "--provider", "{provider}", "--model", "{model}", "--thinking", "{thinking}", "--mode", "{mode}", "--cwd", "{cwd}", "--label", "factory=example", "--label", "role={role}"]
 
 # Dotted JSON field paths; omit list_field for a raw list or {"agents": [...]}.
 [launcher.fields]
