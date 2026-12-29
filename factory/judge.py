@@ -622,12 +622,14 @@ def _resume(cfg, key, before, verdict):
 
 
 def _narrow(cfg, key, before, parts, rulings):
-    """Note the accepted answers and keep waiting on the other numbers; the narrowed item, or None if it changed."""
+    """Note the accepted answers and keep waiting on the other numbers; the narrowed item, or None if it changed.
+    The note keeps the whole suggestion too: a condition for every number may be written under another number."""
     left = [part for part in parts if part["id"] not in rulings]
     answers = "; ".join(f"{part['id']} '{part['question'][1]}' proceed with '{part['suggest'][1]}' "
                         f"Why: {rulings[part['id']]['why'][:300]}"
                         for part in parts if part["id"] in rulings)
     text = f", in part: {answers}; still waiting for a human: " + ", ".join(part["id"] for part in left)
+    text += f"; full suggestion (a condition for several numbers also binds the accepted ones): '{' '.join(before['suggest'].split())}'"
     return _update_unchanged(cfg, key, before, text, **{
         name: "".join(part[name][0] for part in left).strip() for name in ("question", "suggest")})
 

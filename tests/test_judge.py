@@ -1,5 +1,6 @@
 """Judge (0.9.0): fake models, fake trackers and a fake to-do list only; nothing leaves the machine."""
 import json
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -441,7 +442,7 @@ class BundledRisk(RiskQueue):
         self.assertRegex(item["note"], r"^work \| \[.+ judge\] instead of a human, in part: "
                                        r"Q1 'Retry the flaky check\?' proceed with 'Yes, retry once\.' Why: why 1; "
                                        r"Q3 'Rename the report\?' proceed with 'No, keep the name\.' Why: why 3; "
-                                       r"still waiting for a human: Q2$")
+                                       r"still waiting for a human: Q2; full suggestion \(.+\): '" + re.escape(self.SUGGEST) + "'$")
         rows = self.decisions()
         self.assertEqual([(row["part"], row["option"], row["by"], row["kind"]) for row in rows],
                          [("Q1", "accept", "judge", "human-risk"), ("Q3", "accept", "judge", "human-risk")])
@@ -449,6 +450,14 @@ class BundledRisk(RiskQueue):
         self.assertIn("Yes, retry once.", rows[0]["note"])
         row = self.jsonl("judge.jsonl")[0]
         self.assertEqual((row["accepted"], row["applied"], row["acceptedParts"]), (False, True, ["Q1", "Q3"]))
+
+    def test_partial_keeps_a_condition_written_under_another_number(self):
+        for suggest in ("Q1 Yes. Q2 Yes, both only after a backup.", "Q1 Yes. Both only after a backup. Q2 Yes."):
+            with self.subTest(suggest=suggest):
+                (self.cfg.state_dir / "judge-state.json").unlink(missing_ok=True)
+                self.queue("Q1 A? Q2 B?", suggest)
+                self.judge(self.parts(self.part(1), self.keep(2)))
+                self.assertIn(f"binds the accepted ones): '{suggest}'", self.item()["note"])
 
     def test_each_part_meets_the_same_acceptance_conditions(self):
         for change in ({"confidence": 0.79}, {"risk": "high"}, {"option": "other"}, {"decision": "escalate"},

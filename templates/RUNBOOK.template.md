@@ -465,7 +465,8 @@ question numbered `Q1..Qn` with a suggestion for every number the judge rules on
 number. If it accepts only some, the note says `[<time> judge] instead of a human, in
 part: Q1 '<question>' proceed with '<suggest>' ...`, the item keeps `waiting=human-risk`, and
 `question`/`suggest` keep only the other numbers, unrenumbered. When the person answers
-those, follow both the note and that answer. A narrowed question is not judged again. Each
+those, follow both the note and that answer. The note ends with the full suggestion:
+a condition written there for several numbers also binds the accepted ones. A narrowed question is not judged again. Each
 question is judged once, at most `risk_per_key_per_day` (default 2) per key per day,
 and a queue item another writer changed meanwhile is left alone.
 

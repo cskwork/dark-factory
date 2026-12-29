@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1 - 2026-12-29
+
+- Fix: when the judge accepted only some numbers of a bundled question, a condition written under
+  another number ("Q2 yes, both only after a backup") was missing from the accepted answer. The
+  note now ends with the full suggestion and says that shared conditions bind the accepted ones.
+
 ## 0.15.0 - 2026-12-29
 
 - The judge rules on a bundled `human-risk` question number by number. When `question` is
