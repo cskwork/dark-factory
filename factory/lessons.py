@@ -178,7 +178,9 @@ def append_lesson(cfg, row, *, now=None, opener=None, todo=None):
                 stamp = _time(previous.get("at"))
             except (ValueError, TypeError, OverflowError):
                 continue
-            if now - timedelta(days=window) <= stamp <= now and signature(previous) == sig:
+            # time.time() and datetime.now() round differently, so a row written in this clock tick
+            # can look up to a microsecond newer than now.
+            if now - timedelta(days=window) <= stamp <= now + timedelta(milliseconds=1) and signature(previous) == sig:
                 recent.append(previous)
         result = {"signature": sig, "count": len(recent), "decision": "not-needed"}
         todo = _todo(cfg) if todo is None else todo

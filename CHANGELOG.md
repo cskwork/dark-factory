@@ -12,6 +12,8 @@
   Numbering that does not match is judged as a whole.
 - A narrowed question is not judged again, and a partial ruling counts once toward
   `risk_per_key_per_day`. `judge.jsonl` rows gain `acceptedParts` or `partsInvalid`.
+- Fix: a lesson recorded in the same clock tick as the threshold check was not counted, so the
+  third recurrence sometimes opened no decision (seen on Windows).
 
 ## 0.14.0 - 2026-12-14
 
