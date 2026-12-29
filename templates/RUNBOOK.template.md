@@ -280,7 +280,12 @@ triggers probes. For `stage=tobe` without nextStep, choose local; local clears
 remote needs and waiting. Guard normalization preserves concurrent item changes.
 When you set `waiting=human-risk`, also write `question` (one line a human
 could answer) and `suggest` (the answer you would take) when you have one: with
-the judge on, those waits can be judged instead of waiting for a person.
+the judge on, those waits can be judged instead of waiting for a person. Number
+several questions `Q1 ...? Q2 ...?` from 1 without gaps and answer every number in
+`suggest` (`Q1 .... Q2 ....`), so the judge can rule on each one separately. End
+every part with `.`, `?` or `!`, ask each number in one sentence, and repeat a
+condition shared by several numbers inside each of them; any other form is judged
+as a whole.
 When the wait is a step only a person can do (create a secret, an account or a
 permission), do not ask: `patch queue.json --path '["KEY"]' --json
 '{"waiting":"human-risk"}' --action '<one line>' [--run-sheet <path>]`. `action`
@@ -455,7 +460,12 @@ choice keeps its decision id: decided, it is recorded `by=judge` and the line is
 woken exactly like a human decision; escalated, the human item or page opens
 under the same id. A human-risk wait the judge accepts becomes runnable with a
 `[<time> judge] instead of a human: proceed with '<suggest>'` note; follow that
-note like a human answer, without widening the authority of this runbook. Each
+note like a human answer, without widening the authority of this runbook. For a
+question numbered `Q1..Qn` with a suggestion for every number the judge rules on each
+number. If it accepts only some, the note says `[<time> judge] instead of a human, in
+part: Q1 '<question>' proceed with '<suggest>' ...`, the item keeps `waiting=human-risk`, and
+`question`/`suggest` keep only the other numbers, unrenumbered. When the person answers
+those, follow both the note and that answer. A narrowed question is not judged again. Each
 question is judged once, at most `risk_per_key_per_day` (default 2) per key per day,
 and a queue item another writer changed meanwhile is left alone.
 

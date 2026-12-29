@@ -55,6 +55,15 @@ class LessonTests(Fixture):
         self.assertEqual(spec["evidence"], ["runs/gate.json"])
         self.assertEqual(len(list((self.state / "decisions").glob("*.request.json"))), 1)
 
+    def test_rows_written_in_the_same_clock_tick_count(self):
+        # datetime.now() drops the fraction of a microsecond that time.time() keeps and rounds up.
+        self.assertGreater(self.lessons._time(self.now.timestamp() + 0.0000007), self.now)
+        for count in (1, 2, 3):
+            result = self.add(at=self.now.timestamp() + 0.0000007)
+            self.assertEqual(result["count"], count)
+        self.assertEqual(result["decision"], "opened")
+        self.assertEqual(self.add(at=self.now.timestamp() + 60)["count"], 3)
+
     def test_open_request_deduplicates_and_all_rows_remain(self):
         for _ in range(5):
             result = self.add()

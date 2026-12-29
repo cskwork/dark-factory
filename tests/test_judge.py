@@ -79,7 +79,7 @@ class Base(unittest.TestCase):
 
     def jsonl(self, name):
         path = self.cfg.state_dir / name
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
     def decisions(self):
         return [row for row in self.jsonl("decisions.jsonl") if row.get("event") == "decision"]
@@ -264,7 +264,7 @@ class Promotion(Base):
         data["comments"].append(comment("11", ME, "2026-11-09T11:00:00+00:00", media=2))
         self.assertEqual(self.run_promotion(data, posted=posted), judge.WAITING)
         self.assertEqual(len(posted), 2)
-        state = json.loads((self.cfg.state_dir / "judge-state.json").read_text())
+        state = json.loads((self.cfg.state_dir / "judge-state.json").read_text(encoding="utf-8"))
         self.assertEqual(state["promotionAsked"]["TASK-1"]["resultId"], "11")
         self.assertEqual(state["promotionSeen"]["TASK-1"], DONE)
 
@@ -316,14 +316,16 @@ else:
                 self.assertEqual(dp.main(["approval", "TASK-1"]), expected)
 
 
-class HumanRisk(Base):
+class RiskQueue(Base):
     def queue(self, question="Retry the flaky check?", suggest="Retry once", **item):
         value = {"stage": "build", "waiting": "human-risk", "note": "work", "question": question, "suggest": suggest, **item}
         (self.cfg.state_dir / "queue.json").write_text(json.dumps({"TASK-1": value}))
 
     def item(self):
-        return json.loads((self.cfg.state_dir / "queue.json").read_text())["TASK-1"]
+        return json.loads((self.cfg.state_dir / "queue.json").read_text(encoding="utf-8"))["TASK-1"]
 
+
+class HumanRisk(RiskQueue):
     def test_accept_resumes_and_records(self):
         self.queue()
         self.assertEqual(judge.risk(self.cfg, model=self.model(verdict("accept"))), 1)
@@ -369,6 +371,216 @@ class HumanRisk(Base):
         self.assertEqual((self.item()["waiting"], self.item()["note"]), ("human-risk", "changed by a worker"))
         self.assertEqual(self.decisions(), [])
         self.assertFalse(self.jsonl("judge.jsonl")[0]["applied"])
+
+
+class BundledRisk(RiskQueue):
+    QUESTION = "Q1 Retry the flaky check? Q2 Drop the legacy flag? Q3 Rename the report?"
+    SUGGEST = "Q1 Yes, retry once. Q2 Yes, drop it. Q3 No, keep the name."
+
+    def queue(self, question=QUESTION, suggest=SUGGEST, **item):
+        super().queue(question, suggest, **item)
+
+    def part(self, number, **changes):
+        return {"id": f"Q{number}", "decision": "decide", "option": "accept", "risk": "low", "humanNeeded": "",
+                "confidence": 0.9, "why": f"why {number}", "blocksNext": False, **changes}
+
+    def keep(self, number, **changes):
+        return self.part(number, decision="escalate", humanNeeded="a person decides", **changes)
+
+    def parts(self, *parts, **changes):
+        return verdict("accept", parts=list(parts), **changes)
+
+    def judge(self, *answers):
+        return judge.risk(self.cfg, model=self.model(*answers))
+
+    def seen(self):
+        return json.loads((self.cfg.state_dir / "judge-state.json").read_text(encoding="utf-8"))["riskSeen"]["TASK-1"]
+
+    def assert_untouched(self, question=QUESTION, suggest=SUGGEST):
+        item = self.item()
+        self.assertEqual((item["waiting"], item["question"], item["suggest"], item["note"]),
+                         ("human-risk", question, suggest, "work"))
+        self.assertEqual(self.decisions(), [])
+        self.assertFalse(self.jsonl("judge.jsonl")[-1]["applied"])
+
+    def test_all_accepted_resumes_like_a_single_question(self):
+        self.queue()
+        self.assertEqual(self.judge(self.parts(self.part(1), self.part(2), self.part(3))), 1)
+        item = self.item()
+        self.assertIsNone(item["waiting"])
+        self.assertNotIn("question", item)
+        self.assertNotIn("suggest", item)
+        self.assertIn(f"instead of a human: proceed with '{self.SUGGEST}'", item["note"])
+        [row] = self.decisions()
+        self.assertEqual((row["option"], row["by"]), ("accept", "judge"))
+        self.assertEqual(len(self.asked), 1)
+        self.assertEqual(self.asked[0]["questions"][1],
+                         {"id": "Q2", "question": "Drop the legacy flag?", "suggest": "Yes, drop it."})
+
+    def test_all_rejected_leaves_the_whole_question(self):
+        self.queue()
+        self.judge(self.parts(self.keep(1), self.keep(2), self.keep(3), decision="escalate"))
+        self.assert_untouched()
+        self.assertEqual(self.judge(), 0)
+
+    def test_all_parts_accepted_against_the_overall_ruling_applies_nothing(self):
+        for change in ({"decision": "escalate"}, {"risk": "high"}, {"confidence": 0.5}, {"humanNeeded": "production data"}):
+            with self.subTest(change=change):
+                (self.cfg.state_dir / "judge-state.json").unlink(missing_ok=True)
+                self.queue()
+                self.judge(self.parts(self.part(1), self.part(2), self.part(3), **change))
+                self.assert_untouched()
+                self.assertTrue(self.jsonl("judge.jsonl")[-1]["partsInvalid"])
+
+    def test_partial_records_each_part_and_narrows_the_question(self):
+        self.queue()
+        self.judge(self.parts(self.part(3), self.keep(2), self.part(1), decision="escalate", risk="high"))
+        item = self.item()
+        self.assertEqual((item["waiting"], item["question"], item["suggest"]),
+                         ("human-risk", "Q2 Drop the legacy flag?", "Q2 Yes, drop it."))
+        self.assertRegex(item["note"], r"^work \| \[.+ judge\] instead of a human, in part: "
+                                       r"Q1 'Retry the flaky check\?' proceed with 'Yes, retry once\.' Why: why 1; "
+                                       r"Q3 'Rename the report\?' proceed with 'No, keep the name\.' Why: why 3; "
+                                       r"still waiting for a human: Q2$")
+        rows = self.decisions()
+        self.assertEqual([(row["part"], row["option"], row["by"], row["kind"]) for row in rows],
+                         [("Q1", "accept", "judge", "human-risk"), ("Q3", "accept", "judge", "human-risk")])
+        self.assertEqual(len({row["decision_id"] for row in rows}), 2)
+        self.assertIn("Yes, retry once.", rows[0]["note"])
+        row = self.jsonl("judge.jsonl")[0]
+        self.assertEqual((row["accepted"], row["applied"], row["acceptedParts"]), (False, True, ["Q1", "Q3"]))
+
+    def test_each_part_meets_the_same_acceptance_conditions(self):
+        for change in ({"confidence": 0.79}, {"risk": "high"}, {"option": "other"}, {"decision": "escalate"},
+                       {"humanNeeded": "security policy"}):
+            with self.subTest(change=change):
+                (self.cfg.state_dir / "judge-state.json").unlink(missing_ok=True)
+                self.queue()
+                self.judge(self.parts(self.part(1), self.part(2, **change), self.part(3)))
+                self.assertEqual(self.item()["question"], "Q2 Drop the legacy flag?")
+
+    def test_malformed_missing_or_duplicate_parts_apply_nothing(self):
+        good = [self.part(1), self.part(2), self.part(3)]
+        without_why = {name: value for name, value in self.part(3).items() if name != "why"}
+        answers = [verdict("accept"), verdict("accept", parts=None), verdict("accept", parts={"Q1": self.part(1)}),
+                   self.parts(), self.parts(*good[:2]), self.parts(*good, self.part(4)), self.parts(*good, self.part(1)),
+                   self.parts(good[0], good[0], good[2])]
+        answers += [self.parts(*good[:2], bad) for bad in (
+            "Q3", without_why, self.part(3, id="3"), self.part(3, id=["Q3"]), self.part(3, decision="maybe"),
+            self.part(3, risk="medium"), self.part(3, risk=[]), self.part(3, option=None),
+            self.part(3, confidence="0.9"), self.part(3, confidence=True), self.part(3, confidence=90),
+            self.part(3, confidence=float("nan")), self.part(3, humanNeeded=None), self.part(3, why=1),
+            self.part(3, blocksNext="no"))]
+        for answer in answers:
+            with self.subTest(answer=answer):
+                (self.cfg.state_dir / "judge-state.json").unlink(missing_ok=True)
+                self.queue()
+                self.assertEqual(self.judge(answer), 1)
+                self.assert_untouched()
+                self.assertFalse(self.jsonl("judge.jsonl")[-1]["accepted"])
+                self.assertEqual(self.judge(), 0)
+
+    def test_numbering_that_does_not_match_is_judged_as_a_whole(self):
+        cases = ((self.QUESTION, "Q1 Yes. Q2 Yes."), ("Q1 A? Q2 B?", self.SUGGEST), ("Q1 A? Q3 B?", "Q1 Yes. Q3 Yes."),
+                 ("Q2 A? Q3 B?", "Q2 Yes. Q3 Yes."), ("Q1 A? Q2 B? Q2 C?", "Q1 Yes. Q2 Yes. Q2 No."),
+                 ("Q1 A?", "Q1 Yes."), (self.QUESTION, "Yes to all"), ("Ship in Q1 or Q2?", "Q1. Q2 is late."),
+                 ("Q1 A? Q2 B? and Q3 C?", "Q1 Yes. Q2 Yes."), ("Q1 A? Q2", "Q1 Yes. Q2 Yes."),
+                 ("Q1 A? Q2 B?", "Q1 and Q2: Yes, after a backup."), ("Q1 A? Q2 B?", "(Q1) and (Q2): Yes."),
+                 ("Q1 A? Q2 B?", "Q1 and\nQ2: Yes."), ("Q1 A? Q2 B?", "Q1 및\nQ2: 네."),
+                 ("Q1 A? Q2 B?", "Q1, Q2: Yes."), ("Q1 A? Q2 B? q3 C?", "Q1 Yes. Q2 Yes. q3 Yes."),
+                 ("Q1 A? Q2 B?\nBoth only until Friday.", "Q1 Yes. Q2 Yes."),
+                 ("Q1 A? Q2 B?", "Q1 Yes. Q2 Yes.\nFor both, back up first."),
+                 ("Q1 A? Q2 B?", "Q1 Yes. Q2 Yes. Both only until Friday."),
+                 ("Q1 A? Q2 B?", "Q1 Yes.\nBoth only until Friday.\nQ2 Yes."),
+                 ("Q1 A? Q2 B? Question 3: C?", "Q1 Yes. Q2 Yes."), ("Q1 A? Q2 B? 3) C?", "Q1 Yes. Q2 Yes."),
+                 ("Q1 A? Q2 B?", "Q1: yes, Q2: no"), ("Q1 A? Q2 B?", "Q1: yes\nQ2: no"))
+        for question, suggest in cases:
+            with self.subTest(question=question, suggest=suggest):
+                (self.cfg.state_dir / "judge-state.json").unlink(missing_ok=True)
+                self.queue(question, suggest)
+                self.judge(self.parts(self.part(1), self.keep(2)))
+                self.assertNotIn("questions", self.asked[-1])
+                self.assertIsNone(self.item()["waiting"])
+                self.assertIn(f"proceed with '{suggest}'", self.item()["note"])
+
+    def test_a_joint_answer_is_never_split(self):
+        for joiner in ("and", "or", "to", "&", "/", "~", "-", "+", "plus", "as well as", "및", "와", "그리고", ""):
+            for before in ("", " ", ", ", "; ", ": ", "\n"):
+                for after in (" ", "\n", "\r\n", ", ", "; ", ": ", " ("):
+                    for mark in ("Q{}", "Q{}:", "(Q{})", "[Q{}]", "Q{}."):
+                        # "Q1." with no joiner is an empty answer; both forms must stay whole.
+                        suggest = mark.format(1) + before + joiner + after + mark.format(2) + " yes"
+                        self.assertEqual(judge.bundle({"question": "Q1 A? Q2 B?", "suggest": suggest}), [], suggest)
+
+    def test_common_marker_styles_and_references_split(self):
+        for question, suggest, left in (
+                ("Q1: A?\nQ2: B, as in Q1?", "Q1: Yes. Only once.\nQ2: same as Q1.", ("Q2: B, as in Q1?", "Q2: same as Q1.")),
+                ("Q1) A? Q2) B?", "(Q1) yes. (Q2) no", ("Q2) B?", "(Q2) no")),
+                ("[Q1] A? [Q2] B?", "Q1. Yes. Q2. No.", ("[Q2] B?", "Q2. No."))):
+            with self.subTest(question=question):
+                (self.cfg.state_dir / "judge-state.json").unlink(missing_ok=True)
+                self.queue(question, suggest)
+                self.judge(self.parts(self.part(1), self.keep(2)))
+                self.assertEqual((self.item()["question"], self.item()["suggest"]), left)
+
+    def test_item_changed_while_judging_applies_nothing(self):
+        def model(data):
+            self.queue(question="Q1 Another? Q2 Question?", suggest="Q1 Yes. Q2 No.")
+            return self.parts(self.part(1), self.keep(2), self.part(3))
+        self.queue()
+        judge.risk(self.cfg, model=model)
+        self.assert_untouched("Q1 Another? Q2 Question?", "Q1 Yes. Q2 No.")
+        self.assertEqual(self.seen()["count"], 0)
+
+        def answered(data):
+            (self.cfg.state_dir / "queue.json").write_text(json.dumps({"TASK-1": {"waiting": None, "note": "answered"}}))
+            return self.parts(self.part(1), self.keep(2))
+        judge.risk(self.cfg, model=answered)
+        self.assertEqual(self.item(), {"waiting": None, "note": "answered"})
+        self.assertEqual(self.decisions(), [])
+
+    def test_narrowed_question_is_not_judged_again_and_counts_once(self):
+        self.queue()
+        self.judge(self.parts(self.part(1), self.keep(2), self.keep(3)))
+        self.assertEqual(self.item()["question"], "Q2 Drop the legacy flag? Q3 Rename the report?")
+        self.assertEqual((self.seen()["hash"], self.seen()["count"]), (judge.risk_hash(self.item()), 1))
+        self.assertEqual(judge.risk_candidates(self.cfg, {"TASK-1": self.item()}, set()), [])
+        self.assertEqual(self.judge(), 0)
+
+    def test_daily_cap_counts_partial_rulings_and_not_rejections(self):
+        self.queue()
+        self.judge(self.parts(self.keep(1), self.keep(2), self.keep(3)))
+        self.assertEqual(self.seen()["count"], 0)
+        for count, name in enumerate(("A", "B"), 1):
+            self.queue(f"Q1 {name}? Q2 Other?", "Q1 Yes. Q2 No.")
+            self.judge(self.parts(self.part(1), self.keep(2)))
+            self.assertEqual(self.seen()["count"], count)
+        self.queue("Q1 C? Q2 Other?", "Q1 Yes. Q2 No.")
+        self.assertEqual(self.judge(), 0)
+
+    def test_shadow_logs_parts_and_applies_nothing(self):
+        judge.set_mode(self.cfg, "shadow")
+        for parts in ((self.part(1), self.keep(2), self.part(3)), (self.part(1), self.part(2), self.part(3))):
+            with self.subTest(parts=parts):
+                (self.cfg.state_dir / "judge-state.json").unlink(missing_ok=True)
+                self.queue()
+                self.judge(self.parts(*parts))
+                self.assert_untouched()
+                self.assertEqual(self.seen()["count"], 0)
+        self.assertEqual([row["acceptedParts"] for row in self.jsonl("judge.jsonl")], [["Q1", "Q3"], ["Q1", "Q2", "Q3"]])
+
+    def test_only_a_bundled_question_asks_the_model_for_parts(self):
+        def runner(command, **kwargs):
+            self.asked.append((json.loads(command[-1]), kwargs["input"]))
+            return SimpleNamespace(returncode=0, stdout=json.dumps(self.parts(self.part(1))), stderr="")
+        judge.ask(self.cfg, {"questions": [{"id": "Q1"}]}, runner=runner)
+        judge.ask(self.cfg, {"question": "Which?"}, runner=runner)
+        (bundled, rules), (single, plain) = self.asked
+        self.assertIn("parts", bundled["required"])
+        self.assertEqual(set(bundled["properties"]["parts"]["items"]["required"]), set(self.part(1)))
+        self.assertIn("depends on", rules)
+        self.assertEqual(single, judge.VERDICT)
+        self.assertNotIn("parts", plain)
 
 
 class Guard(Fixture):
