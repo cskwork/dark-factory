@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.0 - 2026-12-29
+
+- The judge rules on a bundled `human-risk` question number by number. When `question` is
+  numbered `Q1..Qn` and `suggest` has the same numbers, one model call returns a ruling per
+  number (`parts`), each held to the same acceptance conditions. All accepted resumes the item
+  as before; some accepted writes those answers to the note and `decisions.jsonl` (new field
+  `part`), keeps `waiting=human-risk` and narrows `question`/`suggest` to the other numbers.
+- A part that depends on one left to a person stays with the person. Missing, duplicate or
+  malformed rulings, or parts that contradict the overall ruling, apply nothing.
+  Numbering that does not match is judged as a whole.
+- A narrowed question is not judged again, and a partial ruling counts once toward
+  `risk_per_key_per_day`. `judge.jsonl` rows gain `acceptedParts` or `partsInvalid`.
+
 ## 0.14.0 - 2026-12-14
 
 - Add cross-platform Herdr (`hc`) agent launcher (`factory/herdr_agent.py` and `bin/factory-agent`) supporting macOS, Linux, and Windows (using `GetProcessTimes` / `taskkill` and NTFS-safe atomic JSON writes) without requiring Paseo.
