@@ -105,6 +105,9 @@ class HerdrAgentTests(unittest.TestCase):
             encoding="utf-8",
         )
         fake_hc.chmod(stat.S_IRWXU)
+        if os.name == "nt":  # Windows cannot execute a .py file directly.
+            script, fake_hc = fake_hc, self.root / "fake-hc.cmd"
+            fake_hc.write_text(f'@"{sys.executable}" "{script}" %*\n', encoding="utf-8")
         out = io.StringIO()
         with patch.dict(os.environ, {"HERDR_HC": str(fake_hc)}, clear=False), redirect_stdout(out):
             rc = herdr_agent.main([

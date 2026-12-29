@@ -79,7 +79,7 @@ class Base(unittest.TestCase):
 
     def jsonl(self, name):
         path = self.cfg.state_dir / name
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
     def decisions(self):
         return [row for row in self.jsonl("decisions.jsonl") if row.get("event") == "decision"]
@@ -264,7 +264,7 @@ class Promotion(Base):
         data["comments"].append(comment("11", ME, "2026-11-09T11:00:00+00:00", media=2))
         self.assertEqual(self.run_promotion(data, posted=posted), judge.WAITING)
         self.assertEqual(len(posted), 2)
-        state = json.loads((self.cfg.state_dir / "judge-state.json").read_text())
+        state = json.loads((self.cfg.state_dir / "judge-state.json").read_text(encoding="utf-8"))
         self.assertEqual(state["promotionAsked"]["TASK-1"]["resultId"], "11")
         self.assertEqual(state["promotionSeen"]["TASK-1"], DONE)
 
@@ -322,7 +322,7 @@ class RiskQueue(Base):
         (self.cfg.state_dir / "queue.json").write_text(json.dumps({"TASK-1": value}))
 
     def item(self):
-        return json.loads((self.cfg.state_dir / "queue.json").read_text())["TASK-1"]
+        return json.loads((self.cfg.state_dir / "queue.json").read_text(encoding="utf-8"))["TASK-1"]
 
 
 class HumanRisk(RiskQueue):
@@ -394,7 +394,7 @@ class BundledRisk(RiskQueue):
         return judge.risk(self.cfg, model=self.model(*answers))
 
     def seen(self):
-        return json.loads((self.cfg.state_dir / "judge-state.json").read_text())["riskSeen"]["TASK-1"]
+        return json.loads((self.cfg.state_dir / "judge-state.json").read_text(encoding="utf-8"))["riskSeen"]["TASK-1"]
 
     def assert_untouched(self, question=QUESTION, suggest=SUGGEST):
         item = self.item()
